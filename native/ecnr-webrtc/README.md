@@ -41,7 +41,7 @@ LibreHU-service les règle (Audio > Microphone) :
 | `persist.vendor.librehu.ecnr.aec` | 0 coupé, **1 AEC3**, 2 AECM |
 | `persist.vendor.librehu.ecnr.ns` | 0 coupé, 1 faible, **2 moyen**, 3 fort, 4 très fort |
 | `persist.vendor.librehu.ecnr.agc` | **0 coupé**, 1 gain automatique |
-| `persist.vendor.librehu.ecnr.mic` | **0 micro gauche**, 1 droit, 2 moyenne des deux |
+| `persist.vendor.librehu.ecnr.mic` | 0 micro gauche, 1 droit, **2 moyenne des deux** (défaut : marche quelle que soit l'entrée où le micro de la voiture est câblé) |
 | `persist.vendor.librehu.ecnr.delay` | indication du retard de l'écho en ms (**0** ; AEC3 le trouve seul, AECM en a besoin) |
 
 Journal : `adb logcat -s LibreHU-ECNR` (paramètres de chaque appel, puis statistiques toutes les 30 s : niveaux micro /

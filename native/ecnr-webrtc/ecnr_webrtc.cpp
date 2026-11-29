@@ -26,7 +26,8 @@
 //   persist.vendor.librehu.ecnr.aec    0 off, 1 AEC3 (default), 2 AECM (mobile mode, lighter)
 //   persist.vendor.librehu.ecnr.ns     0 off, 1 low, 2 moderate (default), 3 high, 4 very high
 //   persist.vendor.librehu.ecnr.agc    0 off (default), 1 adaptive digital gain (AGC2)
-//   persist.vendor.librehu.ecnr.mic    0 left channel (default), 1 right, 2 average of both
+//   persist.vendor.librehu.ecnr.mic    0 left channel, 1 right, 2 average of both (default: works whichever
+//                                      input the car microphone is wired to)
 //   persist.vendor.librehu.ecnr.delay  echo path delay hint in ms (default 0; AEC3 finds it alone, AECM needs it)
 // Log tag: LibreHU-ECNR (parameters of each call, then statistics every 30 s).
 
@@ -105,7 +106,7 @@ struct Settings {
     int aec = 1;
     int ns = 2;
     int agc = 0;
-    int mic = 0;
+    int mic = 2;
     int delay = 0;
     bool operator==(const Settings& o) const {
         return aec == o.aec && ns == o.ns && agc == o.agc && mic == o.mic && delay == o.delay;
@@ -118,7 +119,7 @@ Settings read_settings() {
     s.aec = std::clamp(prop_int("persist.vendor.librehu.ecnr.aec", 1), 0, 2);
     s.ns = std::clamp(prop_int("persist.vendor.librehu.ecnr.ns", 2), 0, 4);
     s.agc = std::clamp(prop_int("persist.vendor.librehu.ecnr.agc", 0), 0, 1);
-    s.mic = std::clamp(prop_int("persist.vendor.librehu.ecnr.mic", 0), 0, 2);
+    s.mic = std::clamp(prop_int("persist.vendor.librehu.ecnr.mic", 2), 0, 2);
     s.delay = std::clamp(prop_int("persist.vendor.librehu.ecnr.delay", 0), 0, 500);
     return s;
 }
