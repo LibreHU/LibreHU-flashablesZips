@@ -13,6 +13,7 @@ F=$VENMNT/etc/qb_list.xml
 ORIG=$F.librehu-orig
 PKGS="org.librehu.service org.librehu.launcher org.librehu.dialer org.librehu.fm org.librehu.btnremap org.librehu.widgets
 org.librehu.easysource org.librehu.headunit org.librehu.carplay org.librehu.disc org.librehu.ota org.librehu.helper
+org.librehu.dashcam
 com.llsl.viper4android"
 [ -d $VENMNT/etc ] || abort "vendor folder not found ($VENMNT/etc)"
 
