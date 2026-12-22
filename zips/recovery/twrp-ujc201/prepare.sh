@@ -11,9 +11,12 @@ python3 - "$W" "${TWRP_CHANNEL:-stable}" <<'PY'
 import json, sys, re
 w, channel = sys.argv[1], sys.argv[2]
 # pre-releases skipped: every CI build of the device repository is one (test builds); only a build marked as a
-# release (by hand, once tested on the unit) reaches LibreHU Apps
+# release (by hand, once tested on the unit) reaches LibreHU Apps.
+# The branch twrp-1024x600 (another panel) publishes in the same place, "(<branch>)" ends the name of each release:
+# its builds must never be offered for the 1280x720 UJC201 (build 19 was, from 06/12 to 13/12/2026).
 rels = [r for r in json.load(open(f"{w}/releases.json"))
-        if r["tag_name"].startswith("twrp-build-") and not r["draft"] and (channel == "beta" or not r["prerelease"])]
+        if r["tag_name"].startswith("twrp-build-") and not r["draft"] and (channel == "beta" or not r["prerelease"])
+        and not (r["name"] or "").rstrip().endswith("(twrp-1024x600)")]
 rels.sort(key=lambda r: int(re.sub(r"\D", "", r["tag_name"]) or 0), reverse=True)
 for r in rels:
     imgs = [a for a in r["assets"] if re.match(r"(?i)^twrp.*\.img$", a["name"])]

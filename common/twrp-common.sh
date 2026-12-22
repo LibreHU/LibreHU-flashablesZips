@@ -137,6 +137,20 @@ keep_permissive() {
 	ui_print "LineageOS found: $SELINUX_ARG kept"
 }
 
+# Modules Wi-Fi / BT / GPS / FM de /vendor faits pour un autre noyau que $1 (ex. 4.9.117) : le dire, sans rien changer
+warn_modules() {
+	if [ -z "$UJC_TEST" ] && [ ! -d $VENMNT/lib/modules ]; then
+		mkdir -p $VENMNT
+		mount -t ext4 -o ro $BYNAME/vendor $VENMNT 2>/dev/null && MOUNTED_VEN=1
+	fi
+	_wm=$VENMNT/lib/modules/wmt_drv.ko
+	[ -f $_wm ] || return 0
+	grep -q "vermagic=$1" $_wm && return 0
+	ui_print " "
+	ui_print "WARNING: the Wi-Fi / Bluetooth / GPS / FM modules of /vendor are not for kernel $1:"
+	ui_print "none of them will work until you also flash the zip conn-modules-stock-4.9.117."
+}
+
 # --- Image de partition du zip (files/<image> + files/<image>.sha256) : $1 = image, $2 = partition (boot...)
 # Verifie l'empreinte et la taille, sauvegarde la partition actuelle dans $SDCARD/LibreHU/backup, ecrit, relit.
 flash_image() {
@@ -170,6 +184,20 @@ flash_image() {
 	dd if=$_t/files/$_img of="$_part" bs=1048576 2>/dev/null || abort "cannot write $_part"
 	sync
 	[ "$(head -c $_isz "$_part" | sha256sum | cut -d' ' -f1)" = "$_e" ] || abort "check after writing failed: flash the backup again"
+	# Pied AVB (64 derniers octets de l'image, « AVBf ») : libavb le lit a la fin de la PARTITION. Partition plus
+	# grande que l'image (boot passe a 32 Mio par le zip boot32, image de 10 Mio) : sans cette copie, le LK lirait
+	# le pied de l'image precedente (taille et vbmeta faux). Partition de la meme taille que l'image : rien a faire.
+	if [ "$_psz" -gt "$_isz" ] && [ "$(tail -c 64 $_t/files/$_img | head -c 4)" = AVBf ] && [ $((_psz % 64)) -eq 0 ]; then
+		tail -c 64 $_t/files/$_img > $_t/avb_footer
+		# le dd de certaines TWRP refuse conv=notrunc (il n'ecrit alors rien) : inutile sur une partition, second essai sans
+		dd if=$_t/avb_footer of="$_part" bs=64 seek=$((_psz / 64 - 1)) conv=notrunc 2>/dev/null \
+			|| { [ -b "$_part" ] && dd if=$_t/avb_footer of="$_part" bs=64 seek=$((_psz / 64 - 1)) 2>/dev/null; } \
+			|| abort "cannot write the AVB footer: flash the backup again"
+		sync
+		[ "$(dd if="$_part" bs=64 skip=$((_psz / 64 - 1)) count=1 2>/dev/null | sha256sum | cut -d' ' -f1)" = \
+			"$(sha256sum $_t/avb_footer | cut -d' ' -f1)" ] || abort "AVB footer read back different: flash the backup again"
+		ui_print "AVB footer copied to the end of the partition ($_psz bytes)"
+	fi
 	rm -rf $_t
 	ui_print "$_img written to $_part"
 }

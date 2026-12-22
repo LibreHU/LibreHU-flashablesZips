@@ -12,12 +12,15 @@ on:
       - .github/workflows/usb-tethering-test.yml
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Enable KVM
         run: |
@@ -26,7 +29,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: On Android 9
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
         with:
           api-level: 28
           target: default
@@ -35,7 +38,7 @@ jobs:
           emulator-options: -writable-system -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: python3 tools/usb_tethering_test.py zips/tweaks/usb-tethering/files/LibreHUEthernetUsb.apk out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: always()
         with:
           name: usb-tethering-test

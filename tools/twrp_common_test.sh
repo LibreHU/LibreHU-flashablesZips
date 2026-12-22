@@ -72,4 +72,25 @@ if grep -q REACHED "$W/out" && cmp -s "$W/los.img" "$W/part"; then ok "option al
 flash_case "$W/long.img" "$W/los.img" ro.lineage.version=16.0
 if ! grep -q REACHED "$W/out" && cmp -s "$W/los.img" "$W/part"; then ok "command line too long: refused, boot untouched"; else ko "command line too long"; fi
 
+# --- flash_image: AVB footer, read by the boot loader at the end of the partition
+footer() { tail -c 64 "$1" | cksum; }
+{ dd if="$W/new.img" bs=64 count=1000; printf AVBf; dd if=/dev/urandom bs=60 count=1; } > "$W/avb.img" 2>/dev/null
+{ cat "$W/stock.img"; dd if=/dev/urandom bs=1024 count=128; printf AVBf; dd if=/dev/urandom bs=60 count=1; } > "$W/big.img" 2>/dev/null
+flash_case "$W/avb.img" "$W/big.img" ro.build.version.sdk=28
+if grep -q REACHED "$W/out" && [ "$(footer "$W/part")" = "$(footer "$W/avb.img")" ] && [ "$(stat -c %s "$W/part")" = "$(stat -c %s "$W/big.img")" ] \
+	&& head -c "$(stat -c %s "$W/avb.img")" "$W/part" | cmp -s - "$W/avb.img"; then ok "larger partition: AVB footer copied to its end"; else ko "larger partition: AVB footer"; fi
+flash_case "$W/new.img" "$W/big.img" ro.build.version.sdk=28
+if grep -q REACHED "$W/out" && ! grep -q "AVB footer" "$W/out"; then ok "image without a footer: none written"; else ko "image without a footer"; fi
+
+# --- warn_modules: modules of another kernel in /vendor
+modules_case() { # $1 = vermagic of the module, empty = no module
+	rm -rf "$W/ven/lib"
+	[ -z "$1" ] || { mkdir -p "$W/ven/lib/modules"; printf '\000\001vermagic=%s SMP preempt\000' "$1" > "$W/ven/lib/modules/wmt_drv.ko"; }
+	printf 'UJC_TEST=1 UJC_VENMNT=%s\n. %s/common/twrp-common.sh\nwarn_modules 4.9.117\necho REACHED\n' "$W/ven" "$R" > "$W/run.sh"
+	$SH "$W/run.sh" > "$W/out" 2>&1
+}
+modules_case 4.9.337; if grep -q WARNING "$W/out" && grep -q REACHED "$W/out"; then ok "modules of another kernel: said"; else ko "modules of another kernel"; fi
+modules_case 4.9.117; if ! grep -q WARNING "$W/out" && grep -q REACHED "$W/out"; then ok "modules of this kernel: nothing said"; else ko "modules of this kernel"; fi
+modules_case ""; if ! grep -q WARNING "$W/out" && grep -q REACHED "$W/out"; then ok "no module: nothing said"; else ko "no module"; fi
+
 [ $FAIL = 0 ] && echo "all passed" || exit 1
