@@ -7,7 +7,7 @@ SYSMNT=${UJC_SYSMNT:-/system_root}
 VENMNT=${UJC_VENMNT:-/vendor}
 SDCARD=${UJC_SDCARD:-/data/media/0}
 VBMETA=${UJC_VBMETA:-$BYNAME/vbmeta}
-MOUNTED_SYS=0; MOUNTED_VEN=0
+MOUNTED_SYS=0; MOUNTED_VEN=0; VERITY_CHECKED=0
 
 cleanup() {
 	[ -n "$UJC_TEST" ] && return
@@ -16,9 +16,16 @@ cleanup() {
 	[ $MOUNTED_SYS = 1 ] && umount $SYSMNT 2>/dev/null
 }
 
-# system et vendor en lecture-ecriture
+# system et vendor en lecture-ecriture. dm-verity est verifie AVANT : monter une partition ext4 en ecriture change deja
+# son superbloc, donc « rien n'est modifie » serait faux sous verity actif. Vendor est monte d'abord en lecture seule
+# (son fstab dit quelles partitions sont verifiees).
 mount_rw() {
 	[ -n "$UJC_TEST" ] && return
+	umount $VENMNT 2>/dev/null
+	mkdir -p $VENMNT
+	mount -t ext4 -o ro $BYNAME/vendor $VENMNT 2>/dev/null && MOUNTED_VEN=1
+	require_no_verity system vendor
+	VERITY_CHECKED=1
 	for _pm in system:$SYSMNT vendor:$VENMNT; do
 		part=${_pm%%:*}; mnt=${_pm#*:}
 		umount $mnt 2>/dev/null
@@ -70,6 +77,7 @@ policy_file() {
 
 # Arrete sans rien modifier si une des partitions ($@ : vendor, system) est sous dm-verity actif
 require_no_verity() {
+	[ "$VERITY_CHECKED" = 1 ] && return  # deja fait par mount_rw, pour system et vendor
 	_all=""
 	for _p in "$@"; do
 		_fl=$(fsmgr_flags $_p | tr '\n' ' ')
@@ -93,6 +101,42 @@ require_no_verity() {
 # Partition d'un fichier : vendor ou system
 part_of() { case "$1" in $VENMNT/*) echo vendor;; *) echo system;; esac; }
 
+# --- LineageOS LibreHU : SELinux permissif, demande par la ligne de commande de l'en-tete de SON image de boot. Les
+# images 4.9 du depot du noyau ne l'ont pas : ecrites telles quelles sur LineageOS, elles la font passer en enforcing.
+# Android demarre, mais sans MCU, batterie, FM ni puce MFi (docs/K419.md du depot du noyau, essai du 16/11/2026).
+SELINUX_ARG=androidboot.selinux=permissive
+
+# Ligne de commande de l'en-tete d'une image de boot Android v0 / v1 (512 octets a l'offset 64) ; vide sinon
+boot_cmdline() {
+	[ "$(dd if="$1" bs=8 count=1 2>/dev/null | tr -d '\000')" = "ANDROID!" ] || return
+	dd if="$1" bs=64 skip=1 count=8 2>/dev/null | tr -d '\000'
+}
+
+# Garde cette option : $1 = image extraite du zip, $2 = partition boot actuelle. Rien ne change si ni le boot actuel ni
+# le system monte ne sont ceux de LineageOS (stock).
+keep_permissive() {
+	_new=$(boot_cmdline "$1")
+	[ -n "$_new" ] || return 0
+	case " $_new " in *" $SELINUX_ARG "*) return 0;; esac
+	case " $(boot_cmdline "$2") " in
+		*" $SELINUX_ARG "*) ;;
+		*) grep -q '^ro\.lineage\.version=' "$(sysdir)/build.prop" 2>/dev/null || return 0;;
+	esac
+	_new="$_new $SELINUX_ARG"
+	[ ${#_new} -le 511 ] || abort "kernel command line too long: nothing was written"
+	{
+		dd if="$1" bs=64 count=1 2>/dev/null
+		printf '%s' "$_new"
+		dd if=/dev/zero bs=1 count=$((512 - ${#_new})) 2>/dev/null
+		dd if="$1" bs=576 skip=1 2>/dev/null
+	} > "$1.new"
+	[ "$(stat -c %s "$1.new")" = "$(stat -c %s "$1")" ] && [ "$(boot_cmdline "$1.new")" = "$_new" ] \
+		&& [ "$(dd if="$1.new" bs=576 skip=1 2>/dev/null | sha256sum)" = "$(dd if="$1" bs=576 skip=1 2>/dev/null | sha256sum)" ] \
+		|| abort "cannot keep the LineageOS boot option: nothing was written"
+	mv -f "$1.new" "$1" || abort "cannot keep the LineageOS boot option: nothing was written"
+	ui_print "LineageOS found: $SELINUX_ARG kept"
+}
+
 # --- Image de partition du zip (files/<image> + files/<image>.sha256) : $1 = image, $2 = partition (boot...)
 # Verifie l'empreinte et la taille, sauvegarde la partition actuelle dans $SDCARD/LibreHU/backup, ecrit, relit.
 flash_image() {
@@ -110,6 +154,10 @@ flash_image() {
 	_psz=$(blockdev --getsize64 "$_part" 2>/dev/null)
 	[ -z "$_psz" ] && [ -f "$_part" ] && _psz=$(stat -c %s "$_part")
 	[ -n "$_psz" ] && [ "$_isz" -le "$_psz" ] || abort "image ($_isz bytes) larger than the partition ($_psz)"
+	if [ "$_pn" = boot ]; then
+		keep_permissive $_t/files/$_img "$_part"
+		_e=$(sha256sum $_t/files/$_img | cut -d' ' -f1)
+	fi
 	if [ -d $SDCARD ]; then
 		mkdir -p $SDCARD/LibreHU/backup
 		_b=$SDCARD/LibreHU/backup/$_pn-$(date +%Y%m%d-%H%M%S).img

@@ -28,6 +28,12 @@ TWRP, ou écriture directe d'une image en root).
 Les zips qui modifient `/vendor` ou `/system` s'arrêtent **sans rien modifier** si la partition est protégée par
 dm-verity (l'autoradio ne démarrerait plus) : la désactiver d'abord (`fastboot --disable-verity flash vbmeta vbmeta.img`).
 Chaque zip vérifie l'appareil (`ro.product.device` = `ac8257_demo`).
+La vérification de dm-verity est faite **avant** de monter quoi que ce soit en écriture (`mount_rw`).
+
+Sur une **ROM LineageOS LibreHU**, les zips de noyau gardent l'option `androidboot.selinux=permissive` de l'image de boot de la
+ROM (`flash_image`) : sans elle, Android démarre sans MCU, batterie ni radio FM. Rien ne change sur la ROM d'origine.
+Limite : une image `.img` écrite directement (LibreHU Apps en root, TWRP « Install Image », `fastboot`) n'est pas modifiée ;
+sur LineageOS, prendre le zip.
 
 ## Ajouter un zip
 Un dossier `zips/<catégorie>/<id>/` :
@@ -48,6 +54,9 @@ Un dossier `zips/<catégorie>/<id>/` :
   `<dossier>/version` avant l'empaquetage : téléchargement d'une release, avec vérification d'empreinte ; code de sortie
   3 = ce qu'il télécharge n'est pas encore publié, zip laissé de côté si `optional`). Les zips de noyau appellent
   `tools/kernel_prepare.sh <dossier> <branche> <image>`, ceux des modules `tools/conn_prepare.sh <dossier> <branche>`.
+
+`tools/twrp_common_test.sh` teste `common/twrp-common.sh` hors autoradio (dm-verity, option de boot) ; `TSH=mksh` choisit le
+shell. La CI le lance avant de construire.
 
 `python3 tools/build.py` construit tout dans `dist/` (zips, images, `index.json`) ; la CI le fait à chaque push et
 toutes les heures (nouvelle release TWRP ou nouveau noyau repris ainsi ; rien n'est republié si aucun zip n'a changé), puis publie la release `zips` (les fichiers qui ne sont plus construits sont retirés).
